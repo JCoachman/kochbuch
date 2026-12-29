@@ -41,7 +41,7 @@ function tile(r,small,cls){const cat=r.cat||'Sonstiges',[icon,tone]=LOOK[cat]||[
 const heart=r=>{const on=S.fav.has(r.id);return h('button',{class:'round heart','aria-pressed':String(on),'aria-label':r.title+' als Favorit',onclick:()=>{on?S.fav.delete(r.id):S.fav.add(r.id);try{localStorage.setItem('kb-fav',JSON.stringify([...S.fav]))}catch(e){}render()}},on?'♥':'♡')};
 const credit=r=>r.img&&r.img.c?h('p',{class:'credit'},'Beispielbild: '+(r.img.by?r.img.by+', ':''),h('a',{href:'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(r.img.c),target:'_blank',rel:'noopener'},'Wikimedia Commons (Lizenz)')):null;
 const photoButtons=r=>r.own?h('div',{class:'row'},h('label',{class:'filebtn'},S.busy?'Lädt …':r.img?'Eigenes Foto einsetzen':'Foto hinzufügen',h('input',{type:'file',accept:'image/*',class:'sr',disabled:S.busy,onchange:e=>savePhoto(r,e.target.files[0])})),
-  r.img?h('button',{disabled:S.busy,onclick:async()=>{if(S.confirm!=='img'){S.confirm='img';render();return}S.confirm=null;const old=r.img;if(await write(()=>setImg(r,null)))removeFiles(old)}},S.confirm==='img'?'Wirklich entfernen?':'Bild entfernen'):null):null;
+  r.img?h('button',{class:S.confirm==='img'?'confirm':'',disabled:S.busy,onclick:async()=>{if(S.confirm!=='img'){S.confirm='img';render();return}S.confirm=null;const old=r.img;if(await write(()=>setImg(r,null)))removeFiles(old)}},S.confirm==='img'?'Wirklich entfernen?':'Bild entfernen'):null):null;
 async function scale(file,max){const b=await createImageBitmap(file,{imageOrientation:'from-image'}),s=Math.min(1,max/Math.max(b.width,b.height)),c=document.createElement('canvas');
  c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);
  return new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('Bild')),'image/jpeg',.82))}
@@ -66,7 +66,7 @@ function viewList(){
  fill();
  const chips=h('div',{class:'chips',onscroll:e=>S.chipX=e.target.scrollLeft},cats.map(([v,l])=>h('button',{'aria-pressed':String(S.cat===v),onclick:()=>{S.cat=v;render()}},l)));
  requestAnimationFrame(()=>chips.scrollLeft=S.chipX);
- return[h('h1',{},'Was kochen wir?'),h('input',{id:'search',type:'search',placeholder:'Gericht oder Zutat suchen','aria-label':'Suchen',value:S.q,oninput:e=>{S.q=e.target.value;fill()}}),
+ return[h('h1',{},'Was kochen wir?'),h('input',{id:'search',type:'search',placeholder:'Gericht oder Zutat suchen','aria-label':'Suchen',value:S.q,oninput:e=>{S.q=e.target.value;if(S.q&&S.cat!=='Alle'){S.cat='Alle';[...chips.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(!i)));chips.scrollLeft=S.chipX=0}fill()}}),
   chips,box,
   S.recipes?.length?h('button',{class:'full',onclick:exportAll},'Alle Rezepte sichern (JSON)'):null,
   h('button',{class:'full',onclick:async()=>{await db.signOut()}},'Abmelden')]}
@@ -92,7 +92,7 @@ function viewRecipe(r){
   r.source?h('p',{class:'mute'},'Quelle: '+r.source):null,
   photoButtons(r),
   r.own&&h('div',{class:'row'},h('button',{onclick:()=>{S.editId=r.id;S.draft=toDraft(r);S.open=null;S.tab='new';S.msg='';render();scrollTo(0,0)}},'Bearbeiten'),
-   h('button',{onclick:async()=>{if(S.confirm!==r.id){S.confirm=r.id;render();return}if(await write(()=>db.doc('recipes/'+r.id).delete())){removeFiles(r.img);S.open=null;render()}}},S.confirm===r.id?'Wirklich löschen?':'Löschen'))),
+   h('button',{class:S.confirm===r.id?'confirm':'',onclick:async()=>{if(S.confirm!==r.id){S.confirm=r.id;render();return}if(await write(()=>db.doc('recipes/'+r.id).delete())){removeFiles(r.img);S.open=null;render()}}},S.confirm===r.id?'Wirklich löschen?':'Löschen'))),
   r.steps.length?h('button',{class:'pri start',onclick:()=>{S.cook=0;render()}},'Kochen starten'):null]}
 
 const ONE={Portionen:'Portion',Brote:'Brot',Stangen:'Stange',Gläser:'Glas','Hälften':'Hälfte',Stücke:'Stück',Muffins:'Muffin',Bleche:'Blech',Pizzen:'Pizza'};
@@ -120,7 +120,7 @@ function viewShop(){
  const g=groups(),done=S.shop.filter(i=>i.done);
  return[h('h1',{},'Einkaufszettel'),form,
   h('div',{class:'bon'},h('h2',{},`${g.filter(x=>!x.done).length} OFFEN`),g.length?h('ul',{},g.map(x=>h('li',{class:x.done?'done':''},h('button',{'aria-pressed':String(x.done),title:[...x.from].join(', '),onclick:()=>write(()=>Promise.all(x.ids.map(id=>db.doc('shop/'+id).update({done:!x.done}))))},h('span',{},x.done?'[x]':'[ ]'),h('span',{class:'n'},x.name),h('span',{class:'dots'}),h('span',{class:'q'},fmt(x.a,x.u)))))):h('p',{style:'text-align:center'},'Der Zettel ist leer.')),
-  done.length?h('button',{style:'margin-top:14px;width:100%',onclick:async()=>{if(S.confirm!=='clear'){S.confirm='clear';render();return}S.confirm=null;await write(()=>Promise.all(done.map(i=>db.doc('shop/'+i.id).delete())));render()}},S.confirm==='clear'?`Wirklich ${done.length} erledigte entfernen?`:'Erledigte entfernen'):null]}
+  done.length?h('button',{class:S.confirm==='clear'?'confirm':'',style:'margin-top:14px;width:100%',onclick:async()=>{if(S.confirm!=='clear'){S.confirm='clear';render();return}S.confirm=null;await write(()=>Promise.all(done.map(i=>db.doc('shop/'+i.id).delete())));render()}},S.confirm==='clear'?`Wirklich ${done.length} erledigte entfernen?`:'Erledigte entfernen'):null]}
 
 const emptyDraft=()=>({title:'',cat:'',base:'4',time:'',source:'',ing:'',steps:'',notes:''});
 const toDraft=r=>({title:r.title,cat:r.cat||'',base:String(r.base),time:r.time?String(r.time):'',source:r.source||'',ing:r.ing.flatMap((i,k)=>(i.g||'')!==(r.ing[k-1]?.g||'')?[(i.g||'Außerdem')+':',ingLine(i)]:[ingLine(i)]).join('\n'),steps:r.steps.map(s=>(s.t?s.t+': ':'')+s.c+(s.min?` [${s.min} Min]`:'')).join('\n'),notes:r.notes||''});
