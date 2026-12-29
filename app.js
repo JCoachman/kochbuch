@@ -12,7 +12,7 @@ function fmt(v,u){if(v==null)return u||'';let s;
  if((u==='g'||u==='ml')&&v>=10)s=String(Math.round(v));
  else{const r=Math.max(.25,Math.round(v*4)/4),w=Math.floor(r),f={0.25:'¼',0.5:'½',0.75:'¾'}[r-w];s=f?(w||'')+f:String(r).replace('.',',')}
  return u?s+' '+u:s}
-const UNITS=['g','kg','ml','l','TL','EL','Prise','Dose','Bund','Zweig','Handvoll','Scheiben','Pck','Becher','Stück'];
+const UNITS=['g','kg','ml','l','TL','EL','Prise','Dose','Bund','Zweig','Handvoll','Scheiben','Pck','Päckchen','Würfel','Msp','Becher','Stück'];
 function parseLine(line){let t=line.trim().replace(/^[-•*▪]\s*/,'');let a=null,u='';
  const m=t.match(/^(\d+\s*[½¼¾]|[½¼¾]|\d+\/\d+|\d+(?:[.,]\d+)?)\s*/);
  if(m){const x=m[1];const fr={'½':.5,'¼':.25,'¾':.75};
@@ -33,7 +33,8 @@ const picture=(src,cls,alt)=>h('img',{class:cls,src,alt,loading:'lazy',onerror:e
 const ICONS={cup:'<path d="M14 36h52l-7 30H21z"/><ellipse cx="40" cy="34" rx="28" ry="8"/>',
  bowl:'<path d="M8 38h64a32 28 0 0 1-64 0z"/><path d="M26 28c-6-8 6-10 0-18M44 28c-6-8 6-10 0-18M60 28c-6-8 6-10 0-18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>',
  pan:'<circle cx="32" cy="40" r="26" fill="none" stroke="currentColor" stroke-width="7"/><path d="M58 40h18" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="24" cy="36" r="6"/><circle cx="40" cy="48" r="7"/>'};
-const LOOK={'Süßes':['cup',1],'Pasta':['bowl',2],'Saucen':['cup',5],'Rind':['pan',3],'Schwein':['pan',4],'Hähnchen':['pan',0]};
+ICONS.loaf='<path d="M10 34c0-12 14-18 30-18s30 6 30 18c0 5-3 8-6 9v18a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3V43c-3-1-6-4-6-9z"/>';
+const LOOK={'Brot':['loaf',1],'Beilagen':['pan',2],'Süßes':['cup',1],'Pasta':['bowl',2],'Saucen':['cup',5],'Rind':['pan',3],'Schwein':['pan',4],'Hähnchen':['pan',0]};
 function tile(r,small,cls){const cat=r.cat||'Sonstiges',[icon,tone]=LOOK[cat]||['bowl',[...cat].reduce((n,c)=>n+c.charCodeAt(0),0)%6];
  const box=h('span',{class:cls+' tile tone'+tone});box.innerHTML=`<svg viewBox="0 0 80 80" fill="currentColor" aria-hidden="true">${ICONS[icon]}</svg>`;
  const src=imgSrc(r,small);if(src)box.append(picture(src,'',small?'':r.title));return box}
@@ -78,12 +79,12 @@ function viewRecipe(r){
  const tab=(v,l)=>h('button',{role:'tab','aria-selected':String(S.rtab===v),onclick:()=>{S.rtab=v;render()}},l);
  const ingredients=[h('p',{class:'mute'},'Mit + kommt eine Zutat auf den Einkaufszettel.'),
   [...grouped].map(([g,list])=>[g?h('h3',{},g):null,h('ul',{class:'ing'},list.map(([i,k])=>h('li',{},h('span',{class:'q'},fmt(amount(i),i.u)),h('span',{class:'n'},i.n),h('button',{class:S.added.has(k)?'added':'','aria-label':i.n+' auf den Einkaufszettel',onclick:()=>add(i,k)},S.added.has(k)?'✓':'+'))))]),
-  h('button',{class:'full',onclick:async()=>{for(const[k,i]of r.ing.entries()){if(!/^(wasser|nudelwasser|eiswasser)/i.test(i.n))await add(i,k)}}},'Alle Zutaten auf den Zettel')];
+  h('button',{class:'full',onclick:async()=>{for(const[k,i]of r.ing.entries()){if(!/^((lauwarmes|warmes|kaltes|kochendes) )?(wasser|nudelwasser|eiswasser)\b/i.test(i.n))await add(i,k)}}},'Alle Zutaten auf den Zettel')];
  const steps=[h('ol',{class:'steps'},r.steps.map((s,k)=>h('li',{class:S.done.has(k)?'done':''},h('b',{},`${k+1}. ${s.t||''}`),h('p',{},s.c),h('div',{class:'row'},h('button',{onclick:()=>{S.done.has(k)?S.done.delete(k):S.done.add(k);render()}},S.done.has(k)?'Wieder offen':'Erledigt'),s.min?h('button',{onclick:()=>startTimer(s.min,s.t,r.id+':'+k)},`Timer ${s.min} Min.`):null))))];
  return[h('div',{class:'cover'},tile(r,false,'hero'),h('button',{class:'round back','aria-label':'Alle Rezepte',onclick:()=>{S.open=null;render()}},'←'),heart(r)),
   h('div',{class:'sheet'},credit(r),h('h1',{},r.title),
   h('div',{class:'facts'},duration(r.time)?h('span',{class:'pill'},duration(r.time)):null,
-   h('span',{class:'pill stepper'},h('button',{'aria-label':'Weniger',onclick:()=>{S.n=Math.max(1,S.n-1);S.added.clear();render()}},'−'),h('output',{},`${S.n} ${S.n===1&&r.unit==='Portionen'?'Portion':r.unit||'Portionen'}`),h('button',{'aria-label':'Mehr',onclick:()=>{S.n=Math.min(60,S.n+1);S.added.clear();render()}},'+')),
+   h('span',{class:'pill stepper'},h('button',{'aria-label':'Weniger',onclick:()=>{S.n=Math.max(1,S.n-1);S.added.clear();render()}},'−'),h('output',{},`${S.n} ${unitName(S.n,r.unit)}`),h('button',{'aria-label':'Mehr',onclick:()=>{S.n=Math.min(60,S.n+1);S.added.clear();render()}},'+')),
    h('span',{class:'pill'},r.cat||'Sonstiges')),
   h('div',{class:'tabs',role:'tablist'},tab('ing','Zutaten'),tab('steps','Zubereitung')),
   S.rtab==='ing'?ingredients:steps,
@@ -93,6 +94,9 @@ function viewRecipe(r){
   r.own&&h('div',{class:'row'},h('button',{onclick:()=>{S.editId=r.id;S.draft=toDraft(r);S.open=null;S.tab='new';S.msg='';render();scrollTo(0,0)}},'Bearbeiten'),
    h('button',{onclick:async()=>{if(S.confirm!==r.id){S.confirm=r.id;render();return}if(await write(()=>db.doc('recipes/'+r.id).delete())){removeFiles(r.img);S.open=null;render()}}},S.confirm===r.id?'Wirklich löschen?':'Löschen'))),
   r.steps.length?h('button',{class:'pri start',onclick:()=>{S.cook=0;render()}},'Kochen starten'):null]}
+
+const ONE={Portionen:'Portion',Brote:'Brot',Stangen:'Stange',Gläser:'Glas','Hälften':'Hälfte'};
+const unitName=(n,u)=>n===1&&ONE[u]||u||'Portionen';
 
 /* Kochmodus */
 let wake=null;
