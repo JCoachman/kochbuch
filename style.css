@@ -52,3 +52,15 @@ nav button[aria-current="page"]{color:var(--on);background:var(--acc)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #login label{margin-top:14px}
 #login button{width:100%;margin-top:18px}
+.list button{display:flex;gap:12px;align-items:center}
+.thumb{width:64px;height:64px;flex:none;border-radius:8px;object-fit:cover;background:var(--line)}
+.txt{min-width:0}
+figure{margin:0 0 10px}
+.hero{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:var(--line)}
+figcaption{margin-top:4px}
+figcaption a{color:var(--acc)}
+img.broken{visibility:hidden}
+.filebtn{display:flex;align-items:center;min-height:44px;margin:0 0 12px;padding:8px 14px;border:1px solid var(--line);background:var(--card);border-radius:10px;cursor:pointer}
+.filebtn:focus-within{outline:3px solid var(--acc)}
+.row>button{margin-bottom:12px}
+.sr{position:absolute;width:1px;height:1px;padding:0;opacity:0}

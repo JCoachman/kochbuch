@@ -25,6 +25,26 @@ const shopName=n=>n.replace(/\s*\([^)]*\)/g,'').split(',')[0].trim()||n;
 function addItem(name,a,u,from){return write(()=>db.collection('shop').add({name,a:a??null,u:u||'',from:from||'',done:false,ts:Date.now()}))}
 function groups(){const m=new Map();for(const it of [...S.shop].sort((x,y)=>x.ts-y.ts)){const k=[it.name.toLowerCase(),it.u,it.done].join('|');let g=m.get(k);if(!g){g={name:it.name,u:it.u,done:it.done,a:null,ids:[],from:new Set()};m.set(k,g)}if(it.a!=null)g.a=(g.a||0)+it.a;g.ids.push(it.id);if(it.from)g.from.add(it.from)}return[...m.values()].sort((a,b)=>a.done-b.done)}
 
+/* Bilder: eigene Fotos (Supabase) oder freie Bilder (Wikimedia Commons) */
+const commonsUrl=(c,w)=>'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(c)+'?width='+w;
+const imgSrc=(r,small)=>r.img?(r.img.c?commonsUrl(r.img.c,small?250:960):small?r.img.small:r.img.big):null;
+const picture=(src,cls,alt)=>h('img',{class:cls,src,alt,loading:'lazy',onerror:e=>e.target.classList.add('broken')});
+const thumb=r=>imgSrc(r,true)?picture(imgSrc(r,true),'thumb',''):h('span',{class:'thumb','aria-hidden':'true'});
+function figure(r){const src=imgSrc(r,false),out=[];
+ if(src)out.push(h('figure',{},picture(src,'hero',r.title),r.img.c?h('figcaption',{class:'mute'},'Beispielbild: '+(r.img.by?r.img.by+', ':''),h('a',{href:'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(r.img.c),target:'_blank',rel:'noopener'},'Wikimedia Commons (Lizenz)')):null));
+ if(r.own)out.push(h('div',{class:'row'},h('label',{class:'filebtn'},S.busy?'Lädt …':r.img?'Eigenes Foto einsetzen':'Foto hinzufügen',h('input',{type:'file',accept:'image/*',class:'sr',disabled:S.busy,onchange:e=>savePhoto(r,e.target.files[0])})),
+  r.img?h('button',{disabled:S.busy,onclick:async()=>{if(S.confirm!=='img'){S.confirm='img';render();return}S.confirm=null;const old=r.img;if(await write(()=>setImg(r,null)))removeFiles(old)}},S.confirm==='img'?'Wirklich entfernen?':'Bild entfernen'):null));
+ return out}
+async function scale(file,max){const b=await createImageBitmap(file,{imageOrientation:'from-image'}),s=Math.min(1,max/Math.max(b.width,b.height)),c=document.createElement('canvas');
+ c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+ return new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('Bild')),'image/jpeg',.82))}
+async function savePhoto(r,file){if(!file||S.busy)return;S.busy=true;render();
+ try{const big=await scale(file,1280),small=await scale(file,240);const old=r.img;await setImg(r,await db.upload(big,small));removeFiles(old);toast('Foto gespeichert')}
+ catch(e){console.error(e);toast('Das Foto konnte nicht gespeichert werden.')}
+ S.busy=false;render()}
+async function setImg(r,img){const{id,own,img:_,...data}=r;await db.doc('recipes/'+r.id).set(img?{...data,img}:data)}
+function removeFiles(img){if(img&&img.path)db.removeFiles(img.path).catch(console.error)}
+
 /* Ansichten */
 function viewList(){
  const box=h('div',{class:'list',id:'results'});
@@ -32,7 +52,7 @@ function viewList(){
   const q=S.q.toLowerCase();
   const hit=S.recipes.filter(r=>(S.cat==='Alle'||r.cat===S.cat)&&(!q||(r.title+' '+r.ing.map(i=>i.n).join(' ')).toLowerCase().includes(q))).sort((a,b)=>a.title.localeCompare(b.title,'de'));
   if(!hit.length)box.append(h('p',{class:'mute'},S.recipes.length?'Nichts gefunden.':'Noch keine Rezepte. Lege unter „Neu“ eins an.'));
-  for(const r of hit)box.append(h('button',{onclick:()=>{S.open=r.id;S.n=r.base;S.done.clear();S.added.clear();S.confirm=null;render();scrollTo(0,0)}},h('b',{},r.title),h('span',{class:'mute'},`${r.cat||'Sonstiges'} · ${r.ing.length} Zutaten`)))};
+  for(const r of hit)box.append(h('button',{onclick:()=>{S.open=r.id;S.n=r.base;S.done.clear();S.added.clear();S.confirm=null;render();scrollTo(0,0)}},thumb(r),h('span',{class:'txt'},h('b',{},r.title),h('span',{class:'mute'},`${r.cat||'Sonstiges'} · ${r.ing.length} Zutaten`))))};
  const cats=['Alle',...new Set((S.recipes||[]).map(r=>r.cat||'Sonstiges'))];
  fill();
  return[h('h1',{},'Kochbuch'),h('input',{id:'search',type:'search',placeholder:'Gericht oder Zutat suchen','aria-label':'Suchen',value:S.q,oninput:e=>{S.q=e.target.value;fill()}}),
@@ -45,6 +65,7 @@ function viewRecipe(r){
  const amount=i=>i.a==null?null:i.a*f;
  const add=async(i,k)=>{if(S.added.has(k))return;S.added.add(k);render();if(await addItem(shopName(i.n),amount(i),i.u,r.title))toast(shopName(i.n)+' steht auf dem Zettel');else{S.added.delete(k);render()}};
  return[h('button',{onclick:()=>{S.open=null;render()}},'← Alle Rezepte'),h('h1',{style:'margin-top:14px'},r.title),
+  ...figure(r),
   r.source?h('p',{class:'mute'},'Quelle: '+r.source):null,
   h('div',{class:'stepper'},h('button',{'aria-label':'Weniger',onclick:()=>{S.n=Math.max(1,S.n-1);S.added.clear();render()}},'−'),h('output',{},`${S.n} ${S.n===1&&r.unit==='Portionen'?'Portion':r.unit||'Portionen'}`),h('button',{'aria-label':'Mehr',onclick:()=>{S.n=Math.min(60,S.n+1);S.added.clear();render()}},'+')),
   h('h2',{},'Zutaten'),h('p',{class:'mute'},'Mit + kommt eine Zutat auf den Einkaufszettel.'),
@@ -54,7 +75,7 @@ function viewRecipe(r){
   h('ol',{class:'steps'},r.steps.map((s,k)=>h('li',{class:S.done.has(k)?'done':''},h('b',{},`${k+1}. ${s.t||''}`),h('p',{},s.c),h('div',{class:'row'},h('button',{onclick:()=>{S.done.has(k)?S.done.delete(k):S.done.add(k);render()}},S.done.has(k)?'Wieder offen':'Erledigt'),s.min?h('button',{onclick:()=>startTimer(s.min,s.t)},`Timer ${s.min} Min.`):null)))),
   r.notes?h('p',{class:'mute'},r.notes):null,
   r.own&&h('div',{class:'row'},h('button',{onclick:()=>{S.editId=r.id;S.draft=toDraft(r);S.open=null;S.tab='new';S.msg='';render();scrollTo(0,0)}},'Bearbeiten'),
-   h('button',{onclick:async()=>{if(S.confirm!==r.id){S.confirm=r.id;render();return}if(await write(()=>db.doc('recipes/'+r.id).delete())){S.open=null;render()}}},S.confirm===r.id?'Wirklich löschen?':'Löschen'))]}
+   h('button',{onclick:async()=>{if(S.confirm!==r.id){S.confirm=r.id;render();return}if(await write(()=>db.doc('recipes/'+r.id).delete())){removeFiles(r.img);S.open=null;render()}}},S.confirm===r.id?'Wirklich löschen?':'Löschen'))]}
 
 function viewShop(){
  const input=h('input',{id:'item',placeholder:'z. B. 2 l Milch','aria-label':'Neuer Eintrag',enterkeyhint:'done',autocomplete:'off'});
@@ -75,7 +96,8 @@ function exportAll(){const out=S.recipes.map(({id,own,...r})=>r);
  const u=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}));
  const a=h('a',{href:u,download:'rezepte.json'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 const str=(v,n)=>String(v??'').slice(0,n);
-function clean(r){return{title:str(r.title,200).trim(),cat:str(r.cat,40)||'Sonstiges',base:Math.max(1,parseInt(r.base)||4),unit:str(r.unit,20)||'Portionen',source:str(r.source,200),notes:str(r.notes,4000),
+const commonsImg=i=>i&&typeof i.c==='string'&&i.c?{img:{c:str(i.c,250),by:str(i.by,100)}}:{};
+function clean(r){return{...commonsImg(r.img),title:str(r.title,200).trim(),cat:str(r.cat,40)||'Sonstiges',base:Math.max(1,parseInt(r.base)||4),unit:str(r.unit,20)||'Portionen',source:str(r.source,200),notes:str(r.notes,4000),
  ing:(Array.isArray(r.ing)?r.ing:[]).map(i=>({a:typeof i.a==='number'?i.a:null,u:str(i.u,20),n:str(i.n,200)})).filter(i=>i.n),
  steps:(Array.isArray(r.steps)?r.steps:[]).map(s=>({t:str(s.t,60),c:str(s.c,4000),min:Math.max(0,parseInt(s.min)||0)}))}}
 async function importFile(file){if(!file||S.busy)return;S.busy=true;S.msg='Import läuft …';render();
@@ -95,7 +117,7 @@ function viewNew(){
   S.msg?h('p',{role:'status'},S.msg):null,
   field('title','Name'),field('cat','Kategorie',0,'z. B. Pasta'),field('base','Portionen'),field('source','Quelle',0,'Buch und Seite'),
   field('ing','Zutaten, eine pro Zeile',8,'200 g Mehl\n2 Eier'),field('steps','Zubereitung, ein Schritt pro Zeile',8,'Teig: Alles verrühren.\nBacken: In den Ofen. [20 Min]'),field('notes','Notizen',3),
-  h('div',{class:'row',style:'margin-top:14px'},h('button',{class:'pri',disabled:S.busy,onclick:async()=>{const r=fromDraft(d);if(!r.title||!r.ing.length){toast('Name und mindestens eine Zutat fehlen noch.');return}    if(S.editId){const old=S.recipes.find(x=>x.id===S.editId);if(old)r.unit=old.unit||r.unit}
+  h('div',{class:'row',style:'margin-top:14px'},h('button',{class:'pri',disabled:S.busy,onclick:async()=>{const r=fromDraft(d);if(!r.title||!r.ing.length){toast('Name und mindestens eine Zutat fehlen noch.');return}    if(S.editId){const old=S.recipes.find(x=>x.id===S.editId);if(old){r.unit=old.unit||r.unit;if(old.img)r.img=old.img}}
     const id=S.editId;if(await write(()=>id?db.doc('recipes/'+id).set(r):db.collection('recipes').add(r))){S.draft=null;S.editId=null;S.msg='';S.tab='list';render();toast('Gespeichert')}}},'Rezept speichern'),
    h('button',{onclick:()=>{S.draft=null;S.editId=null;S.msg='';S.tab='list';render()}},'Verwerfen'))]}
 
@@ -127,7 +149,9 @@ const cache={get(k){try{return JSON.parse(localStorage.getItem('kb-'+k))}catch(e
 
 function badge(){const o=(S.shop||[]).filter(i=>!i.done).length;$('t-shop').textContent=o?`Einkauf (${o})`:'Einkauf'}
 async function loadRecipes(){const rows=ok(await sb.from('recipes').select('id,household_id,data').limit(1000));
- S.recipes=rows.map(x=>({...clean(x.data),id:x.id,own:x.household_id===me.home}));cache.set('recipes',S.recipes);if(S.tab==='list')render()}
+ const paths=rows.map(x=>x.data.img&&x.data.img.path).filter(Boolean);let urls={};
+ if(paths.length){const{data}=await sb.storage.from('bilder').createSignedUrls(paths.flatMap(p=>[p+'.jpg',p+'_s.jpg']),604800);for(const u of data||[])urls[u.path]=u.signedUrl}
+ S.recipes=rows.map(x=>{const p=x.data.img&&x.data.img.path;return{...clean(x.data),...(p?{img:{path:p,big:urls[p+'.jpg'],small:urls[p+'_s.jpg']}}:{}),id:x.id,own:x.household_id===me.home}});cache.set('recipes',S.recipes);if(S.tab==='list')render()}
 async function loadShop(){const rows=ok(await sb.from('shop_items').select('*').order('created_at').limit(1000));
  S.shop=rows.map(x=>({id:x.id,name:x.name,a:x.amount==null?null:Number(x.amount),u:x.unit,from:x.recipe,done:x.done,ts:Date.parse(x.created_at)}));cache.set('shop',S.shop);if(S.tab==='shop')render();else badge()}
 const offline=()=>toast('Keine Verbindung. Du siehst den letzten Stand.');
@@ -139,9 +163,12 @@ const soon=fn=>{clearTimeout(timers[fn.name]);timers[fn.name]=setTimeout(()=>{if
 db={
  collection:name=>({add:async v=>{if(name==='shop'){ok(await sb.from('shop_items').insert({name:v.name.slice(0,200),amount:Number.isFinite(v.a)?v.a:null,unit:v.u.slice(0,20),recipe:v.from.slice(0,200)}));soon(loadShop)}else{ok(await sb.from('recipes').insert({data:v}));soon(loadRecipes)}}}),
  doc:path=>{const[name,id]=path.split('/'),table=name==='shop'?'shop_items':'recipes',load=name==='shop'?loadShop:loadRecipes;return{
-  set:async v=>{ok(await sb.from(table).update({data:v}).eq('id',id).select('id').single());soon(load)},
+  set:async v=>{if(v.img&&v.img.path)v={...v,img:{path:v.img.path}};ok(await sb.from(table).update({data:v}).eq('id',id).select('id').single());soon(load)},
   update:async v=>{ok(await sb.from(table).update(v).eq('id',id));soon(load)},
   delete:async()=>{ok(await sb.from(table).delete().eq('id',id));soon(load)}}},
+ upload:async(big,small)=>{const path=me.home+'/'+crypto.randomUUID(),o={contentType:'image/jpeg',cacheControl:'31536000'};
+  ok(await sb.storage.from('bilder').upload(path+'.jpg',big,o));ok(await sb.storage.from('bilder').upload(path+'_s.jpg',small,o));return{path}},
+ removeFiles:async path=>{ok(await sb.storage.from('bilder').remove([path+'.jpg',path+'_s.jpg']))},
  addRecipes:async list=>{ok(await sb.from('recipes').insert(list.map(data=>({data}))));await loadRecipes()},
  signOut:async()=>{await sb.auth.signOut({scope:'local'})}
 };
