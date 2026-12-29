@@ -1,5 +1,5 @@
 // Netz zuerst, bei Funkloch die gespeicherte App-Hülle. Daten von Supabase werden hier nicht gespeichert.
-const C='kochbuch-v6';
+const C='kochbuch-v7';
 const SHELL=['./','index.html','style.css','app.js','config.js','supabase.js','manifest.webmanifest','icon-192.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==C).map(n=>caches.delete(n)))).then(()=>clients.claim()))});
