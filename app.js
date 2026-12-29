@@ -34,7 +34,7 @@ const ICONS={cup:'<path d="M14 36h52l-7 30H21z"/><ellipse cx="40" cy="34" rx="28
  bowl:'<path d="M8 38h64a32 28 0 0 1-64 0z"/><path d="M26 28c-6-8 6-10 0-18M44 28c-6-8 6-10 0-18M60 28c-6-8 6-10 0-18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>',
  pan:'<circle cx="32" cy="40" r="26" fill="none" stroke="currentColor" stroke-width="7"/><path d="M58 40h18" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="24" cy="36" r="6"/><circle cx="40" cy="48" r="7"/>'};
 ICONS.loaf='<path d="M10 34c0-12 14-18 30-18s30 6 30 18c0 5-3 8-6 9v18a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3V43c-3-1-6-4-6-9z"/>';
-const LOOK={'Hackfleisch':['pan',3],'Pute & Gans':['pan',0],'Fisch':['pan',2],'Wild & Lamm':['pan',4],'Brot':['loaf',1],'Dips':['cup',4],'Beilagen':['pan',2],'Süßes':['cup',1],'Kuchen & Torten':['loaf',3],'Gebäck':['loaf',4],'Pizza':['pan',1],'Pasta':['bowl',2],'Saucen':['cup',5],'Rind':['pan',3],'Schwein':['pan',4],'Hähnchen':['pan',0]};
+const LOOK={'Hackfleisch':['pan',3],'Pute & Gans':['pan',0],'Fisch':['pan',2],'Wild & Lamm':['pan',4],'Brot':['loaf',1],'Dips':['cup',4],'Beilagen':['pan',2],'Süßes':['cup',1],'Kuchen & Torten':['loaf',3],'Gebäck':['loaf',4],'Pizza':['pan',1],'Snacks':['loaf',0],'Pasta':['bowl',2],'Saucen':['cup',5],'Rind':['pan',3],'Schwein':['pan',4],'Hähnchen':['pan',0]};
 function tile(r,small,cls){const cat=r.cat||'Sonstiges',[icon,tone]=LOOK[cat]||['bowl',[...cat].reduce((n,c)=>n+c.charCodeAt(0),0)%6];
  const box=h('span',{class:cls+' tile tone'+tone});box.innerHTML=`<svg viewBox="0 0 80 80" fill="currentColor" aria-hidden="true">${ICONS[icon]}</svg>`;
  const src=imgSrc(r,small);if(src)box.append(picture(src,'',small?'':r.title));return box}
@@ -95,7 +95,7 @@ function viewRecipe(r){
    h('button',{onclick:async()=>{if(S.confirm!==r.id){S.confirm=r.id;render();return}if(await write(()=>db.doc('recipes/'+r.id).delete())){removeFiles(r.img);S.open=null;render()}}},S.confirm===r.id?'Wirklich löschen?':'Löschen'))),
   r.steps.length?h('button',{class:'pri start',onclick:()=>{S.cook=0;render()}},'Kochen starten'):null]}
 
-const ONE={Portionen:'Portion',Brote:'Brot',Stangen:'Stange',Gläser:'Glas','Hälften':'Hälfte',Stücke:'Stück',Muffins:'Muffin'};
+const ONE={Portionen:'Portion',Brote:'Brot',Stangen:'Stange',Gläser:'Glas','Hälften':'Hälfte',Stücke:'Stück',Muffins:'Muffin',Bleche:'Blech',Pizzen:'Pizza'};
 const unitName=(n,u)=>n===1&&ONE[u]||u||'Portionen';
 
 /* Kochmodus */
