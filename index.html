@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://hosmrvvrgtkuorhjuxlg.supabase.co wss://hosmrvvrgtkuorhjuxlg.supabase.co; base-uri 'none'; form-action 'self'">
+<meta name="robots" content="noindex">
+<title>Kochbuch</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0b6b5c">
+<meta name="apple-mobile-web-app-title" content="Kochbuch">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<div id="timer" hidden><span id="timertext"></span><button id="timerstop">Stopp</button></div>
+<div id="view"><h1>Kochbuch</h1><p class="mute">Wird geladen …</p></div>
+</main>
+<div id="toast" role="status" hidden></div>
+<nav hidden><button id="t-list">Rezepte</button><button id="t-shop">Einkauf</button><button id="t-new">Neu</button></nav>
+<script src="supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
