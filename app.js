@@ -71,6 +71,15 @@ function viewList(){
   S.recipes?.length?h('button',{class:'full',onclick:exportAll},'Alle Rezepte sichern (JSON)'):null,
   h('button',{class:'full',onclick:async()=>{await db.signOut()}},'Abmelden')]}
 
+function shareText(r,n){
+ const f=n/r.base,out=[r.title,[`${n} ${unitName(n,r.unit)}`,duration(r.time)].filter(Boolean).join(' · '),'','Zutaten:'];
+ let g='';for(const i of r.ing){const k=i.g||'';if(k!==g){g=k;if(k)out.push('',k+':')}out.push('- '+[fmt(i.a==null?null:i.a*f,i.u),i.n].filter(Boolean).join(' '))}
+ if(r.steps.length){out.push('','Zubereitung:');r.steps.forEach((x,k)=>out.push(`${k+1}. ${x.t?x.t+': ':''}${x.c}`))}
+ if(r.notes)out.push('',r.notes);if(r.source)out.push('','Quelle: '+r.source);
+ return out.join('\n')}
+async function shareRecipe(r,n){const text=shareText(r,n);
+ try{if(navigator.share)await navigator.share({title:r.title,text});else{await navigator.clipboard.writeText(text);toast('Rezept kopiert')}}
+ catch(e){if(e.name!=='AbortError')toast('Teilen hat nicht geklappt.')}}
 function viewRecipe(r){
  const f=S.n/r.base;
  const amount=i=>i.a==null?null:i.a*f;
@@ -85,7 +94,8 @@ function viewRecipe(r){
   h('div',{class:'sheet'},credit(r),h('h1',{},r.title),
   h('div',{class:'facts'},duration(r.time)?h('span',{class:'pill'},duration(r.time)):null,
    h('span',{class:'pill stepper'},h('button',{'aria-label':'Weniger',onclick:()=>{S.n=Math.max(1,S.n-1);S.added.clear();render()}},'−'),h('output',{},`${S.n} ${unitName(S.n,r.unit)}`),h('button',{'aria-label':'Mehr',onclick:()=>{S.n=Math.min(60,S.n+1);S.added.clear();render()}},'+')),
-   h('span',{class:'pill'},r.cat||'Sonstiges')),
+   h('span',{class:'pill'},r.cat||'Sonstiges'),
+   h('button',{class:'pill share',onclick:()=>shareRecipe(r,S.n)},'↗ Teilen')),
   h('div',{class:'tabs',role:'tablist'},tab('ing','Zutaten'),tab('steps','Zubereitung')),
   S.rtab==='ing'?ingredients:steps,
   r.notes?h('p',{class:'mute'},r.notes):null,

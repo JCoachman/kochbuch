@@ -81,6 +81,7 @@ img.broken{visibility:hidden}
 .credit a{color:var(--mute)}
 .facts{display:flex;flex-wrap:wrap;gap:8px}
 .pill{display:flex;align-items:center;min-height:44px;padding:0 12px;border-radius:24px;background:var(--card);box-shadow:0 1px 4px #00000012;font-size:14px}
+button.share{border:0;color:var(--acc);font-weight:600;cursor:pointer}
 .stepper{padding:0;gap:4px}
 .stepper button{width:38px;border:0;background:none;padding:0;font-size:22px;color:var(--acc)}
 .stepper output{font-weight:600;text-align:center;min-width:78px}
