@@ -55,19 +55,57 @@ function removeFiles(img){if(img&&img.path)db.removeFiles(img.path).catch(consol
 /* Ansichten */
 const duration=m=>!m?null:m<100?`ca. ${m} Min.`:`ca. ${String(Math.round(m/30)/2).replace('.',',')} Std.`;
 function openRecipe(r){S.open=r.id;S.n=r.base;S.rtab='ing';S.cook=null;S.done.clear();S.added.clear();S.confirm=null;render();scrollTo(0,0)}
+/* Suche: Umlaute egal, Vorschläge beim Tippen, Tippfehler werden korrigiert */
+const norm=t=>String(t).toLowerCase().replace(/ß/g,'ss').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ae/g,'a').replace(/oe/g,'o').replace(/ue/g,'u');
+const terms=t=>norm(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+let idxFor,idx;
+function searchIndex(){if(idxFor===S.recipes)return idx;idxFor=S.recipes;
+ const vocab=new Map(),add=(text,w)=>{for(const o of String(text).split(/[^\p{L}]+/u)){const k=norm(o);if(k.length<3)continue;const v=vocab.get(k)||{word:o,n:0};v.n+=w;vocab.set(k,v)}};
+ const list=(S.recipes||[]).map(r=>{add(r.title,3);r.ing.forEach(i=>add(i.n,1));return{r,title:norm(r.title),all:norm(r.title+' '+r.ing.map(i=>i.n).join(' ')+' '+(r.cat||''))}});
+ return idx={list,vocab}}
+/* Abstand zweier Wörter, vertauschte Nachbarbuchstaben zählen als ein Fehler */
+function distance(a,b){let p2=[],p=Array.from({length:b.length+1},(_,j)=>j);
+ for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));
+  if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])c[j]=Math.min(c[j],p2[j-2]+1)}p2=p;p=c}return p[b.length]}
+function correct(t,x){if(t.length<4||x.list.some(e=>e.all.includes(t)))return null;
+ const max=t.length<6?1:2;let best=null;
+ for(const[k,v]of x.vocab){let d=Infinity,cut=k;
+  if(Math.abs(k.length-t.length)<=max)d=distance(t,k);
+  if(d>max)for(let n=t.length-1;n<=t.length+1;n++){if(n>=k.length)continue;const e=distance(t,k.slice(0,n))+.5;if(e<d){d=e;cut=k.slice(0,n)}}
+  if(d<=max+.5&&(!best||d<best.d||(d===best.d&&v.n>best.n)))best={d,n:v.n,key:cut,word:cut===k?v.word:v.word.slice(0,cut.length)}}
+ return best}
+function search(q,pool){const x=searchIndex(),ids=new Set(pool.map(r=>r.id));let t=terms(q),fixed=null;
+ const find=t=>x.list.filter(e=>ids.has(e.r.id)&&t.every(w=>e.all.includes(w)));
+ let hit=find(t);
+ if(!hit.length){const c=t.map(w=>correct(w,x));if(c.some(Boolean)){const t2=t.map((w,i)=>c[i]?c[i].key:w);hit=find(t2);if(hit.length){fixed=t.map((w,i)=>c[i]?c[i].word:w).join(' ');t=t2}}}
+ const rank=e=>e.title.startsWith(t.join(' '))?0:t.every(w=>e.title.includes(w))?1:t.some(w=>e.title.includes(w))?2:3;
+ return{fixed,hit:hit.sort((a,b)=>rank(a)-rank(b)||a.r.title.localeCompare(b.r.title,'de')).map(e=>e.r)}}
+/* Vorschläge: zuerst Wörter zum Vervollständigen, dann passende Gerichte */
+function suggestions(q){const x=searchIndex(),t=terms(q),last=t[t.length-1];if(!last||last.length<2)return{words:[],titles:[]};
+ const before=q.replace(/[\p{L}\p{N}]+[^\p{L}\p{N}]*$/u,'');
+ const words=[...x.vocab].filter(([k])=>k.startsWith(last)&&k!==last).sort((a,b)=>b[1].n-a[1].n).slice(0,4).map(([,v])=>before+v.word);
+ const titles=x.list.filter(e=>t.every(w=>e.title.includes(w))).sort((a,b)=>(b.title.startsWith(last)-a.title.startsWith(last))||a.title.length-b.title.length).slice(0,4).map(e=>e.r);
+ return{words,titles}}
 function viewList(){
  const box=h('div',{class:'grid',id:'results'});
- const fill=()=>{box.replaceChildren();if(!S.recipes){box.append(h('p',{class:'mute wide'},'Rezepte werden geladen …'));return}
-  const q=S.q.toLowerCase();
-  const hit=S.recipes.filter(r=>(S.cat==='Alle'||(S.cat==='fav'?S.fav.has(r.id):r.cat===S.cat))&&(!q||(r.title+' '+r.ing.map(i=>i.n).join(' ')).toLowerCase().includes(q))).sort((a,b)=>a.title.localeCompare(b.title,'de'));
+ const tips=h('div',{id:'suggest'});
+ const setQuery=v=>{S.q=v;const i=document.getElementById('search');i.value=v;fill()};
+ const fill=()=>{box.replaceChildren();tips.replaceChildren();if(!S.recipes){box.append(h('p',{class:'mute wide'},'Rezepte werden geladen …'));return}
+  const q=S.q.trim();
+  const pool=S.recipes.filter(r=>S.cat==='Alle'||(S.cat==='fav'?S.fav.has(r.id):r.cat===S.cat));
+  const found=q?search(q,pool):{hit:pool.sort((a,b)=>a.title.localeCompare(b.title,'de'))},hit=found.hit;
+  if(q&&document.activeElement?.id==='search'){const s=suggestions(S.q);
+   if(s.words.length)tips.append(h('div',{class:'words'},s.words.map(w=>h('button',{onmousedown:e=>e.preventDefault(),onclick:()=>setQuery(w)},w))));
+   if(s.titles.length)tips.append(h('ul',{},s.titles.map(r=>h('li',{},h('button',{onmousedown:e=>e.preventDefault(),onclick:()=>openRecipe(r)},r.title)))))}
+  if(found.fixed)box.append(h('p',{class:'wide'},'Meintest du ',h('button',{class:'fix',onclick:()=>setQuery(found.fixed)},found.fixed),'?'));
   if(!hit.length)box.append(h('p',{class:'mute wide'},S.cat==='fav'&&!q?'Noch keine Favoriten. Tippe bei einem Rezept auf das Herz.':S.recipes.length?'Nichts gefunden.':'Noch keine Rezepte. Lege unter „Neu“ eins an.'));
   for(const r of hit)box.append(h('article',{class:'card'},h('button',{class:'open',onclick:()=>openRecipe(r)},tile(r,true,'pic'),h('span',{class:'txt'},h('b',{},r.title),h('span',{class:'mute'},[r.cat||'Sonstiges',duration(r.time)].filter(Boolean).join(' · ')))),heart(r)))};
  const cats=[['Alle','Alle'],['fav','♥ Favoriten'],...[...new Set((S.recipes||[]).map(r=>r.cat||'Sonstiges'))].sort((a,b)=>a.localeCompare(b,'de')).map(c=>[c,c])];
  fill();
  const chips=h('div',{class:'chips',onscroll:e=>S.chipX=e.target.scrollLeft},cats.map(([v,l])=>h('button',{'aria-pressed':String(S.cat===v),onclick:()=>{S.cat=v;render()}},l)));
  requestAnimationFrame(()=>chips.scrollLeft=S.chipX);
- return[h('h1',{},'Was kochen wir?'),h('input',{id:'search',type:'search',placeholder:'Gericht oder Zutat suchen','aria-label':'Suchen',value:S.q,oninput:e=>{S.q=e.target.value;if(S.q&&S.cat!=='Alle'){S.cat='Alle';[...chips.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(!i)));chips.scrollLeft=S.chipX=0}fill()}}),
-  chips,box,
+ return[h('h1',{},'Was kochen wir?'),h('input',{id:'search',type:'search',placeholder:'Gericht oder Zutat suchen','aria-label':'Suchen',value:S.q,onfocus:()=>fill(),onblur:()=>setTimeout(()=>tips.replaceChildren(),150),onkeydown:e=>{if(e.key==='Enter'){e.target.blur();tips.replaceChildren()}},autocomplete:'off',oninput:e=>{S.q=e.target.value;if(S.q&&S.cat!=='Alle'){S.cat='Alle';[...chips.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(!i)));chips.scrollLeft=S.chipX=0}fill()}}),
+  tips,chips,box,
   S.recipes?.length?h('button',{class:'full',onclick:exportAll},'Alle Rezepte sichern (JSON)'):null,
   h('button',{class:'full',onclick:async()=>{await db.signOut()}},'Abmelden')]}
 
